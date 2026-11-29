@@ -199,6 +199,25 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;
 .answer-toggle:active{transform:scale(.99)}
 .answer-box{margin-top:12px;background:var(--card);border:1px solid var(--line2);border-radius:14px;padding:16px 18px;display:none}
 .answer-box.show{display:block;animation:fade .3s}
+/* 逐填空看答案 */
+.peek-btn{display:inline-grid;place-items:center;width:19px;height:19px;margin:0 3px 0 1px;padding:0;border:none;border-radius:50%;
+  background:rgba(0,122,255,.1);color:var(--accent);font-size:11px;font-weight:700;cursor:pointer;vertical-align:middle;
+  line-height:1;transition:all .15s;-webkit-tap-highlight-color:transparent}
+.peek-btn:hover{background:var(--accent);color:#fff;transform:scale(1.1)}
+.peek-btn.on{background:var(--accent);color:#fff}
+.peek-pop{position:fixed;z-index:120;max-width:min(440px,88vw);background:#fff;border:1px solid var(--line2);
+  border-radius:12px;box-shadow:0 10px 34px rgba(0,0,0,.16);padding:11px 13px;font-size:12.5px;line-height:1.65;
+  color:var(--ink);white-space:pre-wrap;word-break:break-word;display:none}
+.peek-pop.show{display:block;animation:fade .18s}
+.peek-pop .pp-hd{display:flex;align-items:center;justify-content:space-between;margin:-2px 0 7px;padding-bottom:7px;
+  border-bottom:1px solid var(--line2);font-size:11px;font-weight:650;color:var(--accent)}
+.peek-pop .pp-hd .pp-x{border:none;background:none;color:var(--muted);font-size:15px;cursor:pointer;padding:0 2px;line-height:1}
+.peek-pop .pp-body{font-family:"SF Mono",Menlo,"PingFang SC",monospace;font-size:12px;color:var(--ink2)}
+.peek-pop .pp-tag{display:inline-block;font-size:10px;font-weight:600;color:var(--muted);background:rgba(60,60,67,.07);
+  border-radius:5px;padding:1px 6px;margin-left:6px}
+.code-blank-wrap{display:inline-block;position:relative;white-space:nowrap}
+.doc-tbl td.edit,.doc-fill,.doc-pfill{position:relative}
+
 .answer-box pre{white-space:pre-wrap;word-break:break-word;font-family:"SF Mono",Menlo,"PingFang SC",monospace;font-size:12.5px;line-height:1.7;color:var(--ink2)}
 
 /* 代码框架 */
@@ -727,7 +746,8 @@ let curCode=null;
 function toggleAnswer(){const b=document.getElementById('ansBox');b.classList.toggle('show');document.getElementById('ansBtn').textContent=b.classList.contains('show')?'🙈 隐藏参考答案':'👁 点击显示参考答案（来自官方复习题）'}
 function sheetToggleDone(){toggleStatus(curCode);const q=QUESTIONS.find(x=>x.code===curCode);renderSheetActions(q,ansMode);renderHome()}
 function sheetToggleStar(ev){if(state.done[curCode]){toast('请先取消“已掌握”再标重点');return}state.star[curCode]=!state.star[curCode];save();const isStar=state.star[curCode];const btn=ev&&ev.currentTarget?ev.currentTarget:document.querySelector('#shActions .btn');btn.className='btn '+(isStar?'btn-orange':'btn-ghost');btn.textContent=isStar?'★ 重点':'☆ 标重点';renderHome();toast(isStar?'★ 已标记重点':'已取消重点')}
-function closeSheet(){document.getElementById('sheet').classList.remove('show');document.getElementById('sheetMask').classList.remove('show')}
+function closeSheet(){
+  closePeek();document.getElementById('sheet').classList.remove('show');document.getElementById('sheetMask').classList.remove('show')}
 
 /* ============ 模考 ============ */
 let examQs=[],examIdx=0,timer=null,secondsLeft=0;
@@ -909,7 +929,7 @@ function renderAnswerMode(q){
         line+=esc(parts[k]);
         if(k<parts.length-1){
           const val=(state.answers[q.code]||{})['t'+i+'_b'+k]||'';
-          line+=`<input type="text" class="code-blank" data-k="t${i}_b${k}" value="${esc(val)}" placeholder="空${k+1}" spellcheck="false">`;
+          line+=`<span class="code-blank-wrap"><input type="text" class="code-blank" data-k="t${i}_b${k}" value="${esc(val)}" placeholder="空${k+1}" spellcheck="false"><button type="button" class="peek-btn" title="看答案" onclick="peekAnswer(this.previousElementSibling.dataset.k,this)">?</button></span>`;
         }
       }
       html+=`<div class="ans-code-wrap"><div class="ans-code-hd">代码片段 ${i+1} · ${parts.length-1} 处填空</div><div class="ans-code"><div class="cline">${line}</div></div></div>`;
@@ -934,7 +954,7 @@ function renderSheetBlock(b,bi,code){
   }
   if(b.t==='fill'){
     const key='s_b'+bi, val=a[key]||'';
-    return `<div class="doc-fill"><span>${esc(b.s)}</span><input class="doc-inline ${val?'filled':''}" data-k="${key}" value="${esc(val)}" placeholder="填写${esc(b.label)}" oninput="this.classList.toggle('filled',!!this.value);onAnsInput()"></div>`;
+    return `<div class="doc-fill"><span>${esc(b.s)}</span><input class="doc-inline ${val?'filled':''}" data-k="${key}" value="${esc(val)}" placeholder="填写${esc(b.label)}" oninput="this.classList.toggle('filled',!!this.value);onAnsInput()"><button type="button" class="peek-btn" title="看答案" onclick="peekAnswer(this.previousElementSibling.dataset.k,this)">?</button></div>`;
   }
   if(b.t==='pfill'){
     const parts=b.parts;
@@ -943,7 +963,7 @@ function renderSheetBlock(b,bi,code){
       h+=esc(parts[k]);
       if(k<parts.length-1){
         const key='s_b'+bi+'_f'+k, val=a[key]||'';
-        h+=`<input class="doc-inline ${val?'filled':''}" data-k="${key}" value="${esc(val)}" placeholder="填空${k+1}" oninput="this.classList.toggle('filled',!!this.value);onAnsInput()">`;
+        h+=`<input class="doc-inline ${val?'filled':''}" data-k="${key}" value="${esc(val)}" placeholder="填空${k+1}" oninput="this.classList.toggle('filled',!!this.value);onAnsInput()"><button type="button" class="peek-btn" title="看答案" onclick="peekAnswer(this.previousElementSibling.dataset.k,this)">?</button>`;
       }
     }
     return h+'</div>';
@@ -960,7 +980,7 @@ function renderSheetBlock(b,bi,code){
         else if(c.head){ h+=`<td class="head"${span}${vm}></td>`; }
         else {
           const key='s_b'+bi+'_r'+ri+'_c'+ci, val=a[key]||'';
-          h+=`<td class="edit"${span}${vm}><textarea class="cell-in ${val?'filled':''}" data-k="${key}" placeholder="填写" oninput="this.classList.toggle('filled',!!this.value);autoGrow(this);onAnsInput()">${esc(val)}</textarea></td>`;
+          h+=`<td class="edit"${span}${vm}><textarea class="cell-in ${val?'filled':''}" data-k="${key}" placeholder="填写" oninput="this.classList.toggle('filled',!!this.value);autoGrow(this);onAnsInput()">${esc(val)}</textarea><button type="button" class="peek-btn" title="看答案" onclick="peekAnswer(this.previousElementSibling.dataset.k,this)">?</button></td>`;
         }
       });
       h+='</tr>';
@@ -993,6 +1013,40 @@ function onAnsInput(){
   localStorage.setItem(LS,JSON.stringify(state));
   clearTimeout(_inputTimer);
   _inputTimer=setTimeout(()=>{updateAnsStatus();scheduleCloudPush();},400);
+}
+
+
+/* ============ 逐填空看答案 ============ */
+function slotAnswer(q,k){
+  const cs=q.codeStd||{}, std=q.std||{};
+  if(cs[k]){const a=cs[k].a||[];return {text:a[0]||'',tag:'代码答案'+(cs[k].src?' · '+cs[k].src:'')};}
+  if(std[k]!==undefined) return {text:String(std[k]),tag:'官方答案'};
+  return {text:(q.answer||'').trim()||'（本题无参考答案）',tag:'官方答案全文'};
+}
+function peekAnswer(k,btn){
+  const q=QUESTIONS.find(x=>x.code===curCode); if(!q)return;
+  let pop=document.getElementById('peekPop');
+  if(pop&&pop.dataset.k===k&&pop.classList.contains('show')){closePeek();return;}
+  closePeek();
+  const ans=slotAnswer(q,k);
+  pop=document.createElement('div');pop.id='peekPop';pop.className='peek-pop show';pop.dataset.k=k;
+  pop.innerHTML='<div class="pp-hd"><span>👁 参考答案<span class="pp-tag">'+esc(ans.tag)+'</span></span><button class="pp-x" onclick="closePeek()" aria-label="关闭">×</button></div>'+
+    '<div class="pp-body">'+esc(ans.text)+'</div>';
+  document.body.appendChild(pop);
+  btn.classList.add('on');
+  const r=btn.getBoundingClientRect();
+  const w=Math.min(440,window.innerWidth-24);
+  let left=r.left+w/2-w/2;left=Math.max(12,Math.min(left,window.innerWidth-w-12));
+  let top=r.bottom+6;
+  pop.style.width=w+'px';pop.style.maxHeight=(window.innerHeight*0.7)+'px';pop.style.overflowY='auto';
+  pop.style.left=left+'px';pop.style.top=top+'px';
+  // 若超出底部, 上移
+  const rh=pop.getBoundingClientRect();
+  if(rh.bottom>window.innerHeight-12) pop.style.top=Math.max(12,r.top-rh.height-6)+'px';
+}
+function closePeek(){
+  const pop=document.getElementById('peekPop');if(pop)pop.remove();
+  document.querySelectorAll('.peek-btn.on').forEach(b=>b.classList.remove('on'));
 }
 
 function labelForSlot(q,k){
@@ -1341,6 +1395,7 @@ renderHome();
 renderExamOpts();
 renderRef();
 restoreAuth();
+var _peekBody=document.getElementById('shBody');if(_peekBody)_peekBody.addEventListener('scroll',closePeek);
 </script>
 </body>
 </html>
