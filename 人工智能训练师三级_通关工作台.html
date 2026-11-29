@@ -126,9 +126,11 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;
 .drill-src b{color:var(--accent);font-weight:600;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 .drill-freq{background:rgba(255,149,0,.12);color:#B26A00;padding:3px 8px;border-radius:100px;font-size:10.5px;font-weight:600}
 .drill-ctx{background:#1C1C1E;color:#E5E5EA;border-radius:12px;padding:14px 15px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.75;white-space:pre-wrap;word-break:break-all;overflow:auto;max-height:280px;margin-bottom:14px}
-.drill-ctx .hl{background:rgba(0,122,255,.22);border-bottom:1px solid rgba(0,122,255,.6);color:#fff;padding:1px 2px;border-radius:3px}
+.drill-ctx .hl{background:rgba(255,149,0,.30);border:1px solid #FF9500;color:#fff;padding:1px 6px;border-radius:5px;font-weight:650;box-shadow:0 0 0 3px rgba(255,149,0,.14)}
 .drill-ctx .dim{color:#C7C7CC}
-.drill-ctx .other{color:#5856D6;opacity:.75}
+.drill-ctx .other{color:#636366;opacity:.48}
+.drill-ctx-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:#8E8E93;margin-bottom:8px;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;position:sticky;top:-14px;background:#1C1C1E;padding:2px 0 6px;z-index:2}
+.drill-ctx-hd b{color:#FF9500;font-weight:650}
 .drill-hint{font-size:11.5px;color:var(--muted);line-height:1.6;background:rgba(0,122,255,.05);border-left:2px solid var(--accent);padding:8px 11px;border-radius:0 8px 8px 0;margin-bottom:14px}
 .drill-label{font-size:11.5px;font-weight:600;color:var(--ink2);margin-bottom:8px;display:flex;align-items:center;gap:6px}
 .drill-label em{font-style:normal;font-weight:400;color:var(--muted)}
@@ -1304,11 +1306,11 @@ function renderDrillQ(){
   let ctx='';
   if(it.type==='code'){
     const parts=String(it.full||it.ctx||'').split(/_{3,}/);
-    const bm=it.key.match(/_b(\d+)$/),bi=bm?+bm[1]:0;
-    ctx='';
+    const bm=it.key.match(/_b(\d+)$/),bi=bm?+bm[1]:0,total=parts.length-1;
+    ctx=`<div class="drill-ctx-hd"><span>完整代码 · 共 ${total} 空</span><b>◀ 橙色标记 = 当前要填的第 ${bi+1} 空</b></div>`;
     for(let k=0;k<parts.length;k++){
       ctx+='<span class="dim">'+esc(parts[k])+'</span>';
-      if(k<parts.length-1)ctx+=k===bi?'<span class="hl">〔在此打字〕</span>':'<span class="other">______</span>';
+      if(k<parts.length-1)ctx+=k===bi?'<span class="hl" id="drillCurBlank">✏ 填这里</span>':'<span class="other">______</span>';
     }
   }else{
     ctx=`<span class="dim">${esc(it.ctx||'官方答题卷')}</span>\n<span class="hl">〔手动填入：${esc(it.label)}〕</span>`;
@@ -1332,7 +1334,14 @@ function renderDrillQ(){
     <div class="drill-fb" id="drillFb"></div>
     <div class="drill-nav"><span class="sp"></span><span style="font-size:11px;color:var(--muted2)">知识点：${esc(it.kp)} · 累计练 ${dstat(it.id).n} 次</span></div>
   </div>`;
-  setTimeout(()=>{const el=document.getElementById('drillInput');if(el)el.focus()},60);
+  setTimeout(()=>{
+    const el=document.getElementById('drillInput');if(el)el.focus();
+    const box=document.querySelector('.drill-ctx'),cur=document.getElementById('drillCurBlank');
+    if(box&&cur){
+      const br=box.getBoundingClientRect(),cr=cur.getBoundingClientRect();
+      box.scrollTop+=(cr.top-br.top)-box.clientHeight/2+cr.height/2;
+    }
+  },60);
 }
 function drillFb(cls,html){const el=document.getElementById('drillFb');if(!el)return;el.className='drill-fb show '+cls;el.innerHTML=html}
 function drillSubmit(){
