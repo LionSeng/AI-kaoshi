@@ -471,10 +471,23 @@ textarea.ans-input{min-height:88px}
   font-family:inherit;font-size:12.5px;line-height:1.5;color:var(--ink);outline:none;padding:5px 7px;border-radius:5px}
 .cell-in:focus{background:rgba(0,122,255,.06);box-shadow:inset 0 0 0 1.5px var(--accent)}
 .cell-in.filled{background:rgba(52,199,89,.05)}
-.code-blank{display:inline-block;width:110px;min-width:60px;padding:2px 6px;margin:0 2px;border:none;border-bottom:2px solid var(--orange);
-  background:rgba(255,149,0,.08);border-radius:4px 4px 0 0;font-family:"SF Mono",Menlo,monospace;font-size:12px;color:var(--purple);outline:none;text-align:center}
+.code-blank{display:inline-block;width:110px;min-width:64px;max-width:min(70vw,620px);padding:2px 6px;margin:0 2px;border:none;border-bottom:2px solid var(--orange);
+  background:rgba(255,149,0,.08);border-radius:4px 4px 0 0;font-family:"SF Mono",Menlo,monospace;font-size:12px;color:var(--purple);outline:none;text-align:left}
 .code-blank:focus{background:rgba(255,149,0,.16)}
 .code-blank.filled{background:rgba(52,199,89,.06)}
+.expand-btn{display:inline-grid;place-items:center;width:19px;height:19px;margin:0 2px 0 0;padding:0;border:1px solid var(--line);border-radius:5px;
+  background:var(--card);color:var(--muted);font-size:11px;cursor:pointer;vertical-align:middle;transition:all .2s}
+.expand-btn:hover{background:var(--accent);color:#fff;border-color:var(--accent)}
+/* 填空放大编辑浮层 */
+.blank-pop-mask{position:fixed;inset:0;z-index:1200;background:rgba(0,0,0,.30);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:20px}
+.blank-pop{background:var(--card);border-radius:18px;box-shadow:0 20px 60px rgba(0,0,0,.22);width:min(600px,100%);padding:22px}
+.blank-pop h4{font-size:14px;font-weight:620;margin-bottom:4px}
+.blank-pop .bp-sub{font-size:11.5px;color:var(--muted);margin-bottom:14px;line-height:1.5}
+.blank-pop textarea{width:100%;min-height:140px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:1.6;resize:vertical;outline:none;background:var(--bg);color:var(--ink)}
+.blank-pop textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,122,255,.12)}
+.blank-pop .bp-actions{display:flex;gap:9px;margin-top:14px;justify-content:flex-end}
+.blank-pop .bp-actions .mini{padding:9px 18px;font-size:12.5px}
 
 
 /* ===== 自动判分 ===== */
@@ -1054,7 +1067,8 @@ function renderAnswerMode(q){
         line+=esc(parts[k]);
         if(k<parts.length-1){
           const val=(state.answers[q.code]||{})['t'+i+'_b'+k]||'';
-          line+=`<span class="code-blank-wrap"><input type="text" class="code-blank" data-k="t${i}_b${k}" value="${esc(val)}" placeholder="空${k+1}" spellcheck="false"><button type="button" class="peek-btn" title="看答案" onclick="peekAnswer(this.previousElementSibling.dataset.k,this)">?</button></span>`;
+          const key='t'+i+'_b'+k;
+          line+=`<span class="code-blank-wrap"><input type="text" class="code-blank" data-k="${key}" value="${esc(val)}" placeholder="空${k+1}" spellcheck="false" oninput="resizeBlank(this);onAnsInput()"><button type="button" class="peek-btn" title="看答案" onclick="peekAnswer(this.previousElementSibling.dataset.k,this)">?</button><button type="button" class="expand-btn" title="放大编辑（完整显示）" onclick="expandBlank('${key}')">⤢</button></span>`;
         }
       }
       html+=`<div class="ans-code-wrap"><div class="ans-code-hd">代码片段 ${i+1} · ${parts.length-1} 处填空</div><div class="ans-code"><div class="cline">${line}</div></div></div>`;
@@ -1066,6 +1080,7 @@ function renderAnswerMode(q){
   }
   html+=`</div><div id="gradeBox"></div><div id="ansCompare"></div>`;
   document.getElementById('shBody').innerHTML=html;
+  document.querySelectorAll('#ansTasks .code-blank').forEach(resizeBlank);
   document.getElementById('shBody').scrollTop=0;
   updateAnsStatus();renderSheetActions(q,true);
 }
@@ -1140,6 +1155,47 @@ function onAnsInput(){
   _inputTimer=setTimeout(()=>{updateAnsStatus();scheduleCloudPush();},400);
 }
 
+
+/* ============ 代码填空：宽度自适应 + 放大编辑 ============ */
+function resizeBlank(inp){
+  if(!inp)return;
+  const len=Math.max(10,String(inp.value||'').length);
+  const px=Math.min(620,Math.max(96,len*7.5+26));
+  inp.style.width=px+'px';
+  inp.title=inp.value||'点击输入，或点右侧 ⤢ 放大编辑';
+}
+function expandBlank(k){
+  const inp=document.querySelector('#ansTasks [data-k="'+k+'"]');if(!inp)return;
+  closeBlankPop();
+  const mask=document.createElement('div');
+  mask.className='blank-pop-mask';mask.id='blankPopMask';mask.dataset.k=k;
+  mask.addEventListener('click',function(e){if(e.target===mask)closeBlankPop()});
+  mask.innerHTML=`<div class="blank-pop">
+    <h4>编辑填空 · ${esc(k)}</h4>
+    <div class="bp-sub">内容完整显示，长代码可在这里编辑；完成后同步回代码框</div>
+    <textarea id="blankPopText" spellcheck="false" autocomplete="off">${esc(inp.value)}</textarea>
+    <div class="bp-actions">
+      <button class="mini" onclick="closeBlankPop()">取消</button>
+      <button class="mini pri" onclick="saveBlankPop()">完成 ✓</button>
+    </div>
+  </div>`;
+  document.body.appendChild(mask);
+  const ta=document.getElementById('blankPopText');
+  ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length);
+  document.addEventListener('keydown',blankPopKey);
+}
+function blankPopKey(e){if(e.key==='Escape')closeBlankPop();if(e.key==='Enter'&&(e.metaKey||e.ctrlKey))saveBlankPop()}
+function closeBlankPop(){
+  const m=document.getElementById('blankPopMask');if(m)m.remove();
+  document.removeEventListener('keydown',blankPopKey);
+}
+function saveBlankPop(){
+  const m=document.getElementById('blankPopMask');if(!m)return;
+  const ta=document.getElementById('blankPopText'),k=m.dataset.k;
+  const inp=document.querySelector('#ansTasks [data-k="'+k+'"]');
+  if(inp&&ta){inp.value=ta.value;resizeBlank(inp);inp.classList.toggle('filled',!!ta.value.trim());}
+  closeBlankPop();onAnsInput();toast('✓ 已同步到代码框');
+}
 
 /* ============ 逐填空看答案 ============ */
 function slotAnswer(q,k){
