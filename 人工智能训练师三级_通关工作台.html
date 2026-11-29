@@ -287,6 +287,17 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;
   line-height:1;transition:all .15s;-webkit-tap-highlight-color:transparent}
 .peek-btn:hover{background:var(--accent);color:#fff;transform:scale(1.1)}
 .peek-btn.on{background:var(--accent);color:#fff}
+.check-btn{display:inline-grid;place-items:center;width:19px;height:19px;margin:0 3px 0 1px;padding:0;border:none;border-radius:50%;
+  background:rgba(52,199,89,.12);color:#248a3d;font-size:10px;font-weight:800;cursor:pointer;vertical-align:middle;
+  line-height:1;transition:all .15s;-webkit-tap-highlight-color:transparent}
+.check-btn:hover{background:#34c759;color:#fff;transform:scale(1.1)}
+.check-btn.ok{background:#34c759;color:#fff}
+.check-btn.bad{background:#c0392b;color:#fff}
+.slot-ok{border-bottom-color:#34c759!important;background:rgba(52,199,89,.1)!important}
+.slot-bad{border-bottom-color:#c0392b!important;background:rgba(192,57,43,.1)!important}
+.check-pop{max-width:min(680px,92vw)}
+.check-pop .pp-hd{color:#248a3d}
+.check-pop .pp-body{white-space:normal}
 .peek-pop{position:fixed;z-index:120;max-width:min(440px,88vw);background:#fff;border:1px solid var(--line2);
   border-radius:12px;box-shadow:0 10px 34px rgba(0,0,0,.16);padding:11px 13px;font-size:12.5px;line-height:1.65;
   color:var(--ink);white-space:pre-wrap;word-break:break-word;display:none}
@@ -793,7 +804,7 @@ const REFDATA={"pandas": {"title": "Pandas 数据 operation 速查", "source": "
 /* ============ 状态 ============ */
 const LS='ai3_exam_v1';
 let state=loadState();
-function loadState(){try{return Object.assign({done:{},star:{},quizScores:{},examCount:0,answers:{},wrong:{},grades:{},drill:{}},JSON.parse(localStorage.getItem(LS)||'{}'))}catch(e){return {done:{},star:{},quizScores:{},examCount:0,answers:{},wrong:{},grades:{},drill:{}}}}
+function loadState(){try{return Object.assign({done:{},star:{},quizScores:{},examCount:0,answers:{},wrong:{},grades:{},slotChecks:{},drill:{}},JSON.parse(localStorage.getItem(LS)||'{}'))}catch(e){return {done:{},star:{},quizScores:{},examCount:0,answers:{},wrong:{},grades:{},slotChecks:{},drill:{}}}}
 function save(){localStorage.setItem(LS,JSON.stringify(state));scheduleCloudPush()}
 
 /* ============ 工具 ============ */
@@ -901,7 +912,7 @@ function toggleAnswer(){const b=document.getElementById('ansBox');b.classList.to
 function sheetToggleDone(){toggleStatus(curCode);const q=QUESTIONS.find(x=>x.code===curCode);renderSheetActions(q,ansMode);renderHome()}
 function sheetToggleStar(ev){if(state.done[curCode]){toast('请先取消“已掌握”再标重点');return}state.star[curCode]=!state.star[curCode];save();const isStar=state.star[curCode];const btn=ev&&ev.currentTarget?ev.currentTarget:document.querySelector('#shActions .btn');btn.className='btn '+(isStar?'btn-orange':'btn-ghost');btn.textContent=isStar?'★ 重点':'☆ 标重点';renderHome();toast(isStar?'★ 已标记重点':'已取消重点')}
 function closeSheet(){
-  closePeek();document.getElementById('sheet').classList.remove('show');document.getElementById('sheetMask').classList.remove('show')}
+  closePeek();closeCheck();document.getElementById('sheet').classList.remove('show');document.getElementById('sheetMask').classList.remove('show')}
 
 /* ============ 模考 ============ */
 let examQs=[],examIdx=0,timer=null,secondsLeft=0;
@@ -1060,7 +1071,7 @@ function renderAnswerMode(q){
   const blocks=(q.sheet||{}).blocks||[];
   const hasSheet=blocks.length>0;
   const n=countAnsSlots(q);
-  html+=`<div class="ans-intro">按官方答题卷原样还原，共 <b>${n}</b> 个待填位。作答自动保存到本机，可随时返回修改。点「对照答案并自评」查看官方答案。</div>`;
+  html+=`<div class="ans-intro">按官方答题卷原样还原，共 <b>${n}</b> 个待填位。作答自动保存到本机；填完任意一空即可点旁边的 <b>✓</b> 单独判分，也可点「自动判分」整题核对。</div>`;
   if(!n){
     html+=`<div class="empty"><div class="ei">✏️</div><p>本题无结构化填空位，请用「看题背答案」模式复习</p></div>`;
     document.getElementById('shBody').innerHTML=html;renderSheetActions(q,true);return;
@@ -1084,7 +1095,7 @@ function renderAnswerMode(q){
         if(k<parts.length-1){
           const val=(state.answers[q.code]||{})['t'+i+'_b'+k]||'';
           const key='t'+i+'_b'+k;
-          line+=`<span class="code-blank-wrap"><input type="text" class="code-blank" data-k="${key}" value="${esc(val)}" placeholder="空${k+1}" spellcheck="false" oninput="resizeBlank(this);onAnsInput()"><button type="button" class="peek-btn" title="看答案" onclick="peekAnswer(this.previousElementSibling.dataset.k,this)">?</button><button type="button" class="expand-btn" title="放大编辑（完整显示）" onclick="expandBlank('${key}')">⤢</button></span>`;
+          line+=`<span class="code-blank-wrap"><input type="text" class="code-blank" data-k="${key}" value="${esc(val)}" placeholder="空${k+1}" spellcheck="false" oninput="resizeBlank(this);onAnsInput()"><button type="button" class="peek-btn" title="看答案" onclick="peekAnswer(this.previousElementSibling.dataset.k,this)">?</button><button type="button" class="expand-btn" title="放大编辑（完整显示）" onclick="expandBlank('${key}')">⤢</button><button type="button" class="check-btn" title="只判这一空" onclick="checkOne('${key}',this)">✓</button></span>`;
         }
       }
       html+=`<div class="ans-code-wrap"><div class="ans-code-hd">代码片段 ${i+1} · ${parts.length-1} 处填空</div><div class="ans-code"><div class="cline">${line}</div></div></div>`;
@@ -1097,6 +1108,7 @@ function renderAnswerMode(q){
   html+=`</div><div id="gradeBox"></div><div id="ansCompare"></div>`;
   document.getElementById('shBody').innerHTML=html;
   document.querySelectorAll('#ansTasks .code-blank').forEach(resizeBlank);
+  applySlotChecks(q.code);
   document.getElementById('shBody').scrollTop=0;
   updateAnsStatus();renderSheetActions(q,true);
 }
@@ -1110,7 +1122,7 @@ function renderSheetBlock(b,bi,code){
   }
   if(b.t==='fill'){
     const key='s_b'+bi, val=a[key]||'';
-    return `<div class="doc-fill"><span>${esc(b.s)}</span><input class="doc-inline ${val?'filled':''}" data-k="${key}" value="${esc(val)}" placeholder="填写${esc(b.label)}" oninput="this.classList.toggle('filled',!!this.value);onAnsInput()"><button type="button" class="peek-btn" title="看答案" onclick="peekAnswer(this.previousElementSibling.dataset.k,this)">?</button></div>`;
+    return `<div class="doc-fill"><span>${esc(b.s)}</span><input class="doc-inline ${val?'filled':''}" data-k="${key}" value="${esc(val)}" placeholder="填写${esc(b.label)}" oninput="this.classList.toggle('filled',!!this.value);onAnsInput()"><button type="button" class="peek-btn" title="看答案" onclick="peekAnswer(this.previousElementSibling.dataset.k,this)">?</button><button type="button" class="check-btn" title="只判这一空" onclick="checkOne('${key}',this)">✓</button></div>`;
   }
   if(b.t==='pfill'){
     const parts=b.parts;
@@ -1119,7 +1131,7 @@ function renderSheetBlock(b,bi,code){
       h+=esc(parts[k]);
       if(k<parts.length-1){
         const key='s_b'+bi+'_f'+k, val=a[key]||'';
-        h+=`<input class="doc-inline ${val?'filled':''}" data-k="${key}" value="${esc(val)}" placeholder="填空${k+1}" oninput="this.classList.toggle('filled',!!this.value);onAnsInput()"><button type="button" class="peek-btn" title="看答案" onclick="peekAnswer(this.previousElementSibling.dataset.k,this)">?</button>`;
+        h+=`<input class="doc-inline ${val?'filled':''}" data-k="${key}" value="${esc(val)}" placeholder="填空${k+1}" oninput="this.classList.toggle('filled',!!this.value);onAnsInput()"><button type="button" class="peek-btn" title="看答案" onclick="peekAnswer(this.previousElementSibling.dataset.k,this)">?</button><button type="button" class="check-btn" title="只判这一空" onclick="checkOne('${key}',this)">✓</button>`;
       }
     }
     return h+'</div>';
@@ -1136,7 +1148,7 @@ function renderSheetBlock(b,bi,code){
         else if(c.head){ h+=`<td class="head"${span}${vm}></td>`; }
         else {
           const key='s_b'+bi+'_r'+ri+'_c'+ci, val=a[key]||'';
-          h+=`<td class="edit"${span}${vm}><textarea class="cell-in ${val?'filled':''}" data-k="${key}" placeholder="填写" oninput="this.classList.toggle('filled',!!this.value);autoGrow(this);onAnsInput()">${esc(val)}</textarea><button type="button" class="peek-btn" title="看答案" onclick="peekAnswer(this.previousElementSibling.dataset.k,this)">?</button></td>`;
+          h+=`<td class="edit"${span}${vm}><textarea class="cell-in ${val?'filled':''}" data-k="${key}" placeholder="填写" oninput="this.classList.toggle('filled',!!this.value);autoGrow(this);onAnsInput()">${esc(val)}</textarea><button type="button" class="peek-btn" title="看答案" onclick="peekAnswer(this.previousElementSibling.dataset.k,this)">?</button><button type="button" class="check-btn" title="只判这一空" onclick="checkOne('${key}',this)">✓</button></td>`;
         }
       });
       h+='</tr>';
@@ -1244,6 +1256,66 @@ function peekAnswer(k,btn){
 function closePeek(){
   const pop=document.getElementById('peekPop');if(pop)pop.remove();
   document.querySelectorAll('.peek-btn.on').forEach(b=>b.classList.remove('on'));
+}
+function closeCheck(){
+  const pop=document.getElementById('checkPop');if(pop)pop.remove();
+  document.querySelectorAll('.check-btn.on').forEach(b=>b.classList.remove('on'));
+}
+function applySlotChecks(code){
+  const sc=(state.slotChecks||{})[code]||{};
+  Object.keys(sc).forEach(k=>{
+    const el=document.querySelector('#ansTasks [data-k="'+k+'"]');
+    if(el){el.classList.remove('slot-ok','slot-bad');el.classList.add(sc[k]?'slot-ok':'slot-bad')}
+    const btn=document.querySelector('#ansTasks [data-k="'+k+'"] ~ .check-btn');
+    if(btn){btn.classList.remove('ok','bad');btn.classList.add(sc[k]?'ok':'bad')}
+  });
+}
+function placeCheckPop(pop,btn,w){
+  const r=btn.getBoundingClientRect();
+  w=Math.min(w||440,window.innerWidth-24);
+  let left=r.left+w/2-w/2;left=Math.max(12,Math.min(left,window.innerWidth-w-12));
+  pop.style.width=w+'px';pop.style.maxHeight=(window.innerHeight*0.7)+'px';pop.style.overflowY='auto';
+  pop.style.left=left+'px';pop.style.top=(r.bottom+6)+'px';
+  const rh=pop.getBoundingClientRect();
+  if(rh.bottom>window.innerHeight-12)pop.style.top=Math.max(12,r.top-rh.height-6)+'px';
+}
+function showCheckPop(btn,title,body,cls){
+  closeCheck();
+  const pop=document.createElement('div');pop.id='checkPop';pop.className='peek-pop check-pop show';
+  pop.innerHTML='<div class="pp-hd"><span>'+title+'</span><button class="pp-x" onclick="closeCheck()" aria-label="关闭">×</button></div><div class="pp-body">'+body+'</div>';
+  document.body.appendChild(pop);btn.classList.add('on');placeCheckPop(pop,btn,cls==='diag'?680:440);
+}
+function checkOne(k,btn){
+  const q=QUESTIONS.find(x=>x.code===curCode);if(!q)return;
+  closePeek();
+  const inp=document.querySelector('#ansTasks [data-k="'+k+'"]');
+  if(!inp)return;
+  const v=inp.value.trim();
+  if(!v){showCheckPop(btn,'✓ 单空判分','<b>这一空还没填</b><div class="diag-note">考试时空着不得分，先输入答案再点 ✓。</div>');inp.focus();return}
+  const cs=(q.codeStd||{})[k],sv=(q.std||{})[k];
+  if(!cs&&sv===undefined){
+    showCheckPop(btn,'✓ 单空判分','<b>这一空没有官方逐格答案</b><div class="diag-note">属于主观题，无法自动判分。点旁边的 ? 看官方答案后自行核对。</div>');
+    return;
+  }
+  const isCode=!!cs,std=isCode?(cs.a[0]||''):String(sv);
+  const ok=isCode?codeMatch(v,cs):ansMatch(v,std);
+  inp.classList.remove('slot-ok','slot-bad');
+  inp.classList.add(ok?'slot-ok':'slot-bad');
+  btn.classList.remove('ok','bad');btn.classList.add(ok?'ok':'bad');
+  if(!state.slotChecks)state.slotChecks={};
+  if(!state.slotChecks[curCode])state.slotChecks[curCode]={};
+  state.slotChecks[curCode][k]=ok;
+  if(!state.wrong[curCode])state.wrong[curCode]={};
+  if(ok)delete state.wrong[curCode][k];
+  else state.wrong[curCode][k]={std:std,mine:v,label:labelForSlot(q,k),ts:Date.now()};
+  if(!Object.keys(state.wrong[curCode]).length)delete state.wrong[curCode];
+  save();
+  const head='<span class="pp-tag">'+(isCode?'代码空':'答题卷')+'</span>';
+  if(ok){
+    showCheckPop(btn,'✓ 这一空正确'+head,'<b>'+esc(std)+'</b>'+(isCode?quoteWarn(v):'')+'<div class="diag-note">已从未答题/错题记录中移除。</div>');
+  }else{
+    showCheckPop(btn,'✗ 这一空错了'+head,diagnoseHtml(v,std,isCode,{q:q,k:k,src:isCode?(cs.src||''):'官方'})+'<div class="diag-note">改好后可再点 ✓ 重判；自动判分也会同步显示。</div>','diag');
+  }
 }
 
 function labelForSlot(q,k){
@@ -1719,6 +1791,9 @@ function autoGrade(){
     const ok=isCode?codeMatch(mine,cstd[k]):ansMatch(mine,std[k]);
     return {k,mine,std:std[k],ok,filled:!!mine.trim(),isCode,src:isCode?(cstd[k].src||''):'官方'};
   });
+  if(!state.slotChecks)state.slotChecks={};
+  if(!state.slotChecks[curCode])state.slotChecks[curCode]={};
+  det.forEach(d=>{state.slotChecks[curCode][d.k]=d.ok});
   const correct=det.filter(d=>d.ok).length;
   const maxPts=AUTO_PTS[q.code]||3;
   const pts=+(maxPts*correct/keys.length).toFixed(2);
@@ -1939,7 +2014,7 @@ async function cloudPull(){
     const {data,error}=await cloud.database.from('exam_state').select('state').maybeSingle();
     if(error){setSync('err','读取失败');return}
     if(data&&data.state&&typeof data.state==='object'){
-      state=Object.assign({done:{},star:{},quizScores:{},examCount:0,answers:{},wrong:{},grades:{},drill:{}},data.state);
+      state=Object.assign({done:{},star:{},quizScores:{},examCount:0,answers:{},wrong:{},grades:{},slotChecks:{},drill:{}},data.state);
       localStorage.setItem(LS,JSON.stringify(state));
       renderHome();
       if(document.getElementById('view-wrong').classList.contains('active'))renderWrong();
@@ -1973,7 +2048,7 @@ function scheduleCloudPush(){
 /* 一键清空：本地 + 云端一起清，方便重做 */
 async function resetAll(){
   if(!confirm('确定清空全部答题数据（作答、成绩、错题、掌握标记）并重新做一遍？\n\n此操作不可撤销，云端记录也会一并删除。'))return;
-  state={done:{},star:{},quizScores:{},examCount:0,answers:{},wrong:{},grades:{},drill:{}};
+  state={done:{},star:{},quizScores:{},examCount:0,answers:{},wrong:{},grades:{},slotChecks:{},drill:{}};
   localStorage.setItem(LS,JSON.stringify(state));
   if(session&&cloud){
     setSync('busy','清空中…');
