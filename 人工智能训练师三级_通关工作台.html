@@ -513,6 +513,22 @@ textarea.ans-input{min-height:88px}
 .gr-mine{color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gr-mine i{color:var(--muted)}
 .gr-std{color:#248a3d;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.diag{margin-top:8px;padding:9px 10px;border-radius:10px;background:rgba(255,149,0,.07);border:1px solid rgba(255,149,0,.18);font-size:11px;line-height:1.65;color:var(--ink2)}
+.diag-tags{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:7px}
+.diag-tags span,.diag-tag{background:rgba(192,57,43,.1);color:#c0392b;border-radius:5px;padding:1px 6px;font-size:10px;font-weight:600}
+.diag-tag{margin-right:6px}
+.diag-compact{padding:5px 8px;margin-top:5px;font-size:11px;background:rgba(192,57,43,.05);border-color:rgba(192,57,43,.12)}
+.gr-warn{margin-top:5px;padding:5px 8px;border-radius:7px;background:rgba(255,149,0,.1);color:#8a5a00;font-size:11px;line-height:1.5}
+.gr-warn code{font-family:"SF Mono",Menlo,monospace;background:rgba(0,0,0,.05);padding:1px 4px;border-radius:4px}
+.diag-sec{margin:6px 0}
+.diag-sec>b{color:var(--muted);font-size:10px;font-weight:600;letter-spacing:.3px}
+.diag-diff{font-family:"SF Mono",Menlo,monospace;font-size:12px;background:rgba(0,0,0,.045);border-radius:6px;padding:5px 7px;margin-top:4px;word-break:break-all}
+.diag-diff del{background:rgba(192,57,43,.16);color:#c0392b;text-decoration:line-through;padding:0 1px;border-radius:2px}
+.diag-diff ins{background:rgba(40,150,75,.16);color:#1e7a3c;text-decoration:none;padding:0 1px;border-radius:2px}
+.diag-legend{font-size:10px;color:var(--muted2);margin-top:4px}
+.diag-note{padding:3px 0 3px 10px;border-left:2px solid rgba(255,149,0,.45);margin:4px 0}
+.diag code{font-family:"SF Mono",Menlo,monospace;background:rgba(0,0,0,.05);padding:1px 4px;border-radius:4px}
+.diag pre{margin:4px 0 0;padding:7px 9px;background:#1C1C1E;color:#E5E5EA;border-radius:6px;font-family:"SF Mono",Menlo,monospace;font-size:11px;white-space:pre-wrap;word-break:break-all}
 .gr-mark{font-weight:700;font-size:15px;flex:0 0 auto}
 .grade-row.ok .gr-mark{color:var(--green)}
 .grade-row.bad .gr-mark{color:#c0392b}
@@ -1254,10 +1270,193 @@ function labelForSlot(q,k){
 /* ============ 代码填空判分 ============ */
 function codeNorm(v){
   return String(v==null?'':v)
-    .replace(/[\u201c\u201d]/g,'"')
+    .normalize('NFKC')
+    .replace(/[\u200B-\u200D\uFEFF\u00A0\u3000]/g,'')
+    .replace(/[\u2018\u2019\u201A\u201B]/g,"'")
+    .replace(/[\u201C\u201D\u201E\u201F]/g,'"')
+    .replace(/、/g,',')
+    .replace(/。/g,'.')
+    .replace(/；/g,';')
+    .replace(/：/g,':')
     .replace(/\s+/g,'')
     .replace(/["'`]/g,"'")
     .toLowerCase();
+}
+function weirdChars(v){
+  const out=[];
+  for(const ch of String(v==null?'':v)){
+    const cp=ch.codePointAt(0);
+    if(cp>127||(cp>=0x200B&&cp<=0x200D)){
+      if(!out.some(x=>x.ch===ch))out.push({ch,u:'U+'+cp.toString(16).toUpperCase().padStart(4,'0')});
+    }
+  }
+  return out;
+}
+const PY_HINTS=[
+  ['read_csv','读取 CSV 文件，返回 DataFrame'],
+  ['read_excel','读取 Excel（.xlsx）文件，不是 CSV'],
+  ['read_json','读取 JSON 文件'],
+  ['head','查看前 N 行，默认 5 行'],
+  ['isnull','逐值判断是否为缺失，返回布尔表'],
+  ['notnull','逐值判断是否非缺失'],
+  ['sum','求和；对布尔表可统计每列缺失数'],
+  ['mean','求平均'],
+  ['value_counts','统计每个取值出现的次数'],
+  ['dropna','删除含缺失值的行或列'],
+  ['drop_duplicates','删除重复行'],
+  ['to_numeric','把列转成数值；errors="coerce" 会把无法转换的值变成 NaN'],
+  ['astype','强制转换列的数据类型'],
+  ['fit_transform','先拟合参数再应用变换（标准化/编码常用）'],
+  ['transform','用已拟合的参数变换，不重新拟合'],
+  ['StandardScaler','标准化：减去均值再除以标准差'],
+  ['MinMaxScaler','归一化到 0~1 区间'],
+  ['get_dummies','把类别变量展开成 0/1 哑变量'],
+  ['train_test_split','按比例随机拆分训练集与测试集'],
+  ['test_size','测试集占比，0.2 表示 20%'],
+  ['random_state','随机种子，保证每次拆分结果相同'],
+  ['LinearRegression','线性回归模型'],
+  ['LogisticRegression','逻辑回归分类模型'],
+  ['DecisionTree','决策树模型'],
+  ['RandomForest','随机森林模型'],
+  ['predict','用训练好的模型预测'],
+  ['fit','用数据训练模型'],
+  ['to_csv','写出 CSV 文件'],
+  ['to_excel','写出 Excel 文件'],
+  ['groupby','按某列分组后做聚合'],
+  ['np.where','按条件选择值，类似 Excel 的 IF'],
+  ['np.mean','计算数组平均值'],
+  ['np.array','把列表转换成数组']
+];
+function hintTok(t){
+  const k=String(t||'').replace(/[^A-Za-z0-9_.]/g,'').toLowerCase();
+  for(const pair of PY_HINTS){if(k===pair[0]||k.endsWith('.'+pair[0]))return pair[1]}
+  return '';
+}
+function editDist(a,b){
+  a=String(a||'');b=String(b||'');
+  const d=Array.from({length:a.length+1},()=>new Uint16Array(b.length+1));
+  for(let i=0;i<=a.length;i++)d[i][0]=i;
+  for(let j=0;j<=b.length;j++)d[0][j]=j;
+  for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)
+    d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));
+  return d[a.length][b.length];
+}
+function lcsDiff(a,b){
+  const A=Array.from(String(a||'')),B=Array.from(String(b||''));
+  const n=A.length,m=B.length;
+  const dp=Array.from({length:n+1},()=>new Uint16Array(m+1));
+  for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)
+    dp[i][j]=A[i]===B[j]?dp[i+1][j+1]+1:Math.max(dp[i+1][j],dp[i][j+1]);
+  const seq=[];let i=0,j=0;
+  while(i<n&&j<m){
+    if(A[i]===B[j]){seq.push(['=',A[i]]);i++;j++}
+    else if(dp[i+1][j]>=dp[i][j+1]){seq.push(['-',A[i++]])}
+    else{seq.push(['+',B[j++]])}
+  }
+  while(i<n)seq.push(['-',A[i++]]);
+  while(j<m)seq.push(['+',B[j++]]);
+  const g=[];
+  seq.forEach(x=>{const last=g[g.length-1];if(last&&last[0]===x[0])last[1]+=x[1];else g.push([x[0],x[1]])});
+  return g;
+}
+function diffHtml(a,b){
+  const g=lcsDiff(a,b);
+  if(!g.length)return '（空）';
+  return g.map(x=>x[0]==='='?esc(x[1]):x[0]==='-'?'<del>'+esc(x[1])+'</del>':'<ins>'+esc(x[1])+'</ins>').join('');
+}
+function filledLine(src,bi,ans){
+  const parts=String(src||'').split(/_{3,}/);
+  if(bi<0||bi>=parts.length-1)return '';
+  let s=parts[0];
+  for(let i=1;i<parts.length;i++)s+=(i-1===bi?ans:'______')+parts[i];
+  const lines=s.split('\n');
+  return (lines.find(l=>l.indexOf(ans)>=0)||lines[0]||'').trim();
+}
+function lineForOpt(opt,ans){
+  if(opt.full&&opt.bi!=null&&opt.bi>=0)return filledLine(opt.full,opt.bi,ans);
+  if(opt.q&&opt.k){
+    const m=/^t(\d+)_b(\d+)$/.exec(opt.k);
+    if(m&&opt.q.ipynb&&opt.q.ipynb[+m[1]])return filledLine(opt.q.ipynb[+m[1]].src,+m[2],ans);
+  }
+  return '';
+}
+function diagnoseCode(mine,std,opt){
+  const raw=String(mine||'').trim(),tgt=String(std||'').trim();
+  if(!raw)return '<div class="diag diag-compact"><span class="diag-tag">空未填</span>这一空没有输入，考试时空着不得分；正确答案：<code>'+esc(tgt)+'</code></div>';
+  const nu=codeNorm(raw),ns=codeNorm(tgt),weird=weirdChars(raw);
+  const qWeird=weird.filter(x=>/^U\+201[89AB]$/.test(x.u)||/^U\+FF0[27]$/.test(x.u));
+  const tags=[],notes=[];
+  if(!raw)tags.push('空未填');
+  if(qWeird.length)tags.push('中文/弯引号');
+  else if(weird.length)tags.push('特殊字符');
+  if(raw&&raw!==tgt&&raw.toLowerCase()===tgt.toLowerCase())tags.push('大小写（已兼容）');
+  if(raw&&nu===ns&&tags.indexOf('大小写（已兼容）')<0)tags.push('仅格式差异（已兼容）');
+  if(raw&&nu!==ns){
+    if(raw.toLowerCase()===tgt.toLowerCase())tags.push('大小写');
+    else if(editDist(nu,ns)<=2&&nu.length>3)tags.push('拼写/近似');
+    else if(nu&&ns.indexOf(nu)>=0)tags.push('内容缺失');
+    else if(ns&&nu.indexOf(ns)>=0)tags.push('多余内容');
+    else tags.push('写法不同');
+  }
+  if(qWeird.length){
+    const x=qWeird[0];
+    notes.push('你输入的 <code>'+esc(x.ch)+'</code>（'+x.u+'）是中文输入法的弯引号。Python 只认英文半角引号，在 Jupyter 里会报 <code>SyntaxError: invalid character \''+esc(x.ch)+'\' ('+x.u+')</code>。');
+  }else if(weird.length){
+    const x=weird[0];
+    notes.push('检测到非 ASCII 字符 <code>'+esc(x.ch)+'</code>（'+x.u+'）。代码里的中文标点或全角字符在 Python 里会变成语法错误，或被当成完全不同的字符串。');
+  }
+  if(tags.indexOf('大小写（已兼容）')>=0)notes.push('Python 本身区分大小写，<code>'+esc(raw)+'</code> 和 <code>'+esc(tgt)+'</code> 是两个不同的名字；本训练为练习容错已按相同处理，考试请严格按英文小写输入。');
+  const wr=(raw.match(/[A-Za-z_][A-Za-z0-9_]*/g)||[]).filter(w=>w.length>2);
+  const wt=(tgt.match(/[A-Za-z_][A-Za-z0-9_]*/g)||[]).filter(w=>w.length>2);
+  let tokHint='';
+  for(let i=0;i<Math.max(wr.length,wt.length);i++){
+    if((wr[i]||'')!==(wt[i]||'')){
+      const h1=hintTok(wr[i]||''),h2=hintTok(wt[i]||'');
+      if(h1||h2){
+        tokHint='函数名/关键词差异：<code>'+esc(wr[i]||'（无）')+'</code> → <code>'+esc(wt[i]||'（无）')+'</code>'+(h2?'；'+esc(h2):'')+(h1?'；你写的 '+esc(wr[i])+'：'+esc(h1):'')+'。';
+        break;
+      }
+    }
+  }
+  if(tokHint)notes.push(tokHint);
+  else if(!raw)notes.push('这一空考试时必须手动打字，空着不会得分。');
+  else if(tags.indexOf('内容缺失')>=0)notes.push('你的答案比官方答案少了内容，检查是否漏写参数、变量名或括号。');
+  else if(tags.indexOf('多余内容')>=0)notes.push('你的答案比官方答案多了内容，检查是否把相邻代码也打进来了。');
+  if(opt.src)notes.push('该空答案来源：'+esc(opt.src)+'。');
+  const line=lineForOpt(opt,tgt);
+  let h='<div class="diag"><div class="diag-tags">'+tags.map(t=>'<span>'+esc(t)+'</span>').join('')+'</div>';
+  h+='<div class="diag-sec"><b>字符级差异</b><div class="diag-diff">'+diffHtml(raw,tgt)+'</div><div class="diag-legend"><del>你写错/多写</del> · <ins>官方答案</ins> · 其余字符相同</div></div>';
+  notes.forEach(n=>h+='<div class="diag-note">'+n+'</div>');
+  if(line)h+='<div class="diag-sec"><b>把官方答案放回代码里</b><pre>'+esc(line)+'</pre></div>';
+  return h+'</div>';
+}
+function diagnoseText(mine,std){
+  const raw=String(mine||'').trim(),tgt=String(std||'').trim();
+  if(!raw)return '<div class="diag diag-compact"><span class="diag-tag">空未填</span>这一空没有输入，考试时空着不得分；正确答案：<code>'+esc(tgt)+'</code></div>';
+  const isNum=/^-?\d+(\.\d+)?$/.test(raw.replace(/\s+/g,''))&&/^-?\d+(\.\d+)?$/.test(tgt.replace(/\s+/g,''));
+  const notes=[];
+  if(!raw)notes.push('这一空未填写，考试时空着不会得分。');
+  if(isNum){
+    const u=parseFloat(raw),t=parseFloat(tgt),d=Math.abs(u-t),p=t?d/Math.abs(t)*100:0;
+    notes.push('你的值 <code>'+esc(raw)+'</code>，官方值 <code>'+esc(tgt)+'</code>，差 <code>'+d.toFixed(4)+'</code>，相对误差 <code>'+p.toFixed(2)+'%</code>。本系统允许 ≤1% 或绝对误差 ≤0.01。');
+  }else{
+    notes.push('文字答案按去空格、忽略标点后比对。你的写法与官方答案不一致，对照下方字符差异修改。');
+  }
+  return '<div class="diag"><div class="diag-tags"><span>'+(isNum?'数值偏差':'文字不一致')+'</span></div>'+notes.map(n=>'<div class="diag-note">'+n+'</div>').join('')+'<div class="diag-sec"><b>字符级差异</b><div class="diag-diff">'+diffHtml(raw,tgt)+'</div><div class="diag-legend"><del>你写的</del> · <ins>官方答案</ins></div></div></div>';
+}
+function diagnoseHtml(mine,std,isCode,opt){
+  return isCode?diagnoseCode(mine,std,opt||{}):diagnoseText(mine,std);
+}
+function quoteWarn(mine){
+  const w=weirdChars(mine);
+  if(!w.length)return '';
+  const q=w.filter(x=>/^U\+201[89AB]$/.test(x.u)||/^U\+FF0[27]$/.test(x.u));
+  const s=q.length?q[0]:w[0];
+  return '<div class="gr-warn">⚠ 你输入了 <code>'+esc(s.ch)+'</code>（'+s.u+'）。本训练已自动识别，但正式考试可能严格判错，请切英文输入法重新打一遍。</div>';
+}
+function gradeWhy(d,q){
+  if(d.ok)return d.isCode?quoteWarn(d.mine):'';
+  return diagnoseHtml(d.mine,d.std,d.isCode,{q:q,k:d.k,src:d.src});
 }
 function codeMatch(user,item){
   const nu=codeNorm(user);
@@ -1414,12 +1613,16 @@ function drillSubmit(){
     saveDstat(it.id,true,ms,!first);
     inp.classList.remove('bad');inp.classList.add('ok');inp.disabled=true;
     drillFb('ok',`✓ ${first?'正确':'答对了（'+(r.hinted?'看答案后完成':'第'+(r.tries+1)+'次尝试')+'）'} · 用时 ${(ms/1000).toFixed(1)}s
+      ${it.type==='code'?quoteWarn(v):''}
       <div class="fb-row">正确答案：<b>${esc(it.a[0])}</b>${it.a.length>1?'　也接受：'+esc(it.a.slice(1).join(' / ')):''}</div>
       <div class="fb-row" style="margin-top:8px"><button class="drill-btn pri" onclick="drillNext()" onkeydown="if(event.key==='Enter')drillNext()">下一空 ↵</button></div>`);
   }else{
     r.tries++;
     inp.classList.add('bad');
-    drillFb('bad',`✗ 不对，再试一次（考试时没有提示，先自己想想）
+    const bm=it.key.match(/_b(\d+)$/);
+    const diag=diagnoseHtml(v,it.a[0],it.type==='code',{full:it.full,bi:bm?+bm[1]:-1,src:it.src});
+    drillFb('bad',`✗ 不对，先看看错在哪里（考试时没有提示，先自己想想）
+      ${diag}
       <div class="fb-row" style="margin-top:8px">
         <button class="drill-btn gr" onclick="document.getElementById('drillInput').focus()">再试一次</button>
         <button class="drill-btn ghost" onclick="drillPeek()">👁 看答案</button>
@@ -1545,7 +1748,7 @@ function renderGradePanel(g,q){
     h+=`<div class="grade-row ${d.ok?'ok':'bad'}">
       <div class="gr-label">${d.isCode?'<span class="gc-code">CODE</span> ':''}${esc(labelForSlot(q,d.k))}${d.src&&d.src!=='官方'?'<span class="gc-src">'+esc(d.src)+'</span>':''}</div>
       <div class="gr-vals"><span class="gr-mine">你的：${d.filled?esc(d.mine):'<i>（空）</i>'}</span>
-      <span class="gr-std">答案：${esc(d.std)}</span></div>
+      <span class="gr-std">答案：${esc(d.std)}</span>${gradeWhy(d,q)}</div>
       <div class="gr-mark">${d.ok?'✓':'✗'}</div></div>`;
   });
   h+=`</div>`;
